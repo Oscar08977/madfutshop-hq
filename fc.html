@@ -131,6 +131,8 @@ header{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:22p
 @media (max-width:700px){.kpis3{grid-template-columns:1fr;gap:18px}.kpis3>div+div{border-top:1px solid var(--line);padding-top:16px}.mnav{display:flex;position:fixed;left:10px;right:10px;bottom:max(10px,env(safe-area-inset-bottom));z-index:50;background:rgba(18,19,26,.94);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:16px;padding:6px;justify-content:space-around}.mnav a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 4px;border-radius:11px;color:var(--muted);text-decoration:none;font-size:18px}.mnav a span{font-size:11px;font-weight:700}.mnav a.on{background:var(--red);color:#fff}main{padding-bottom:100px}.switch{display:none}.ptable th:not(:first-child):not(.on),.ptable td:not(:first-child):not(.on){display:none}.ptable td.on{background:none}main{padding:16px}.s3{grid-column:span 12}.upd{display:none}.ptable{font-size:13px}.ptable td,.ptable th{padding:10px 6px}.vids{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi .v{font-size:32px}}
 .embed .mnav,.embed .switch{display:none!important}
 .embed main{padding-bottom:110px}
+.embed,.embed html{min-height:0!important;height:auto!important;overflow:hidden}
+.embed #bg{position:absolute}
 </style>
 </head>
 <body>

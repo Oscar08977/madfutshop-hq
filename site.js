@@ -25,8 +25,20 @@ function show(pg){
   if(pg==='store') window.dispatchEvent(new Event('resize'));
   if(pg==='site' && Date.now()-siteAt > 20000){ siteAt=Date.now(); pollPack(); pollCounters(false).then(renderCodeEditor); pollSpins(); pollWheel(); pollHqStats(); }
   if(pg==='inbox') loadInbox();
-  if(pg==='fc' && !$('#fcFrame')){ const f=document.createElement('iframe'); f.id='fcFrame'; f.src='fc.html?embed=1&v=6'; f.title='FutCentral HQ'; $('#pgFc').appendChild(f); }
+  if(pg==='fc' && !$('#fcFrame')){ const f=document.createElement('iframe'); f.id='fcFrame'; f.src='fc.html?embed=1&v=7'; f.title='FutCentral HQ'; f.scrolling='no';
+    f.addEventListener('load', fitFc); $('#pgFc').appendChild(f); }
+  if(pg==='fc') fitFc();
 }
+// FutCentral sits in the page flow and grows to its full height, so the page scrolls normally (no overlay on top of other tabs)
+function fitFc(){
+  const f = $('#fcFrame'); if(!f) return;
+  try { const doc = f.contentDocument; if(!doc || !doc.body) return;
+    const h = Math.max(doc.body.scrollHeight, doc.documentElement.scrollHeight);
+    if(h > 50 && Math.abs(h - f.offsetHeight) > 2) f.style.height = h + 'px';
+    if(!f._ro && window.ResizeObserver){ f._ro = new ResizeObserver(fitFc); f._ro.observe(doc.body); }
+  } catch {}
+}
+setInterval(()=>{ if(document.body.classList.contains('fcOn')) fitFc(); }, 1500);
 document.querySelectorAll('#tabs button').forEach(b=>b.addEventListener('click',()=>show(b.dataset.pg)));
 
 /* ---------------- privacy: tap to reveal for 3 s ---------------- */
