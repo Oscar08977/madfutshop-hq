@@ -6,7 +6,9 @@ const DAY = 864e5, HOUR = 36e5, MIN = 6e4;
 const API = 'https://script.google.com/macros/s/AKfycbwW25Fz5r9Ywy0gLT3bxVHr2nO24osyCNZ5t5a-grEmX9FQ9h-SwcohUlLLR1L6gX8a/exec';
 const DEMO = /demo/.test(location.hash);
 const EXT = !!(window.chrome && chrome.storage && chrome.runtime && chrome.runtime.id);
-const REMOTE = !EXT && !DEMO;
+/* live reading (TikTok + YouTube pages) only in Chrome on the Mac; everywhere else (iPhone) use the numbers the Mac synced */
+const LIVE = EXT && !DEMO && FC.macChrome();
+const REMOTE = !LIVE && !DEMO;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nf = v => v==null||isNaN(v) ? '—' : new Intl.NumberFormat('en-GB').format(Math.round(v));
 const short = v => v==null ? '—' : v>=1e6 ? (v/1e6).toFixed(v>=1e7?1:2).replace(/\.?0+$/,'')+'M' : v>=1e4 ? (v/1e3).toFixed(1).replace(/\.0$/,'')+'K' : nf(v);
@@ -16,7 +18,7 @@ const hqKey = () => { try { return localStorage.getItem('mfs_hq_key') || ''; } c
 async function hq(body){ const r = await fetch(API,{method:'POST',body:JSON.stringify(Object.assign({k:hqKey()},body))}); return r.json(); }
 
 let M=null, period=ls('fc_period')||'7d', lastOk=0, busy=false;
-let yt=null, tt=null, snaps=[], hist=null, errs={}, ytAt=0, salesToday=null;
+let yt=null, tt=null, snaps=[], hist=null, errs={}, ytAt=0, salesToday=null, ttLast=null;
 const anim=new WeakMap();
 function count(el,to,fmt=nf){ if(!el) return; const from=anim.get(el); anim.set(el,to); if(from==null||to==null||from===to){ el.textContent=fmt(to); return; }
   const t0=performance.now(); const step=n=>{ const p=Math.min(1,(n-t0)/800), e=1-Math.pow(1-p,4); el.textContent=fmt(from+(to-from)*e); if(p<1) requestAnimationFrame(step); }; requestAnimationFrame(step);
@@ -31,17 +33,32 @@ async function tick(force){
       if(!hqKey()){ showKeyBox(); return; }
       const r = await hq({hq:'get', slot:'fc'});
       if(r && r.err==='key'){ showKeyBox('That key was not accepted.'); return; }
-      if(r && r.data){ M = r.data; lastOk = M.at; } else { errs.relay='No data from your Mac yet. Open MadFutShop HQ in Chrome on your Mac once (with your HQ key entered) and it starts sending.'; }
+      if(r && r.data){ M = phoneTT(r.data); lastOk = M.at; } else { errs.relay='No data from your Mac yet. Open MadFutShop HQ in Chrome on your Mac once (with your HQ key entered) and it starts sending.'; }
     } else if(DEMO){ M = FCM.build({yt:demoYT(), tt:demoTT(), snaps:demoSnaps(), hist, salesToday:132.5}); lastOk=Date.now(); }
     else {
-      const jobs=[FC.tiktok({full:force}).then(v=>{tt=v; delete errs.tt;}).catch(e=>errs.tt='TikTok: '+e.message)];
+      let ttOk=false;
+      const jobs=[FC.tiktok({full:force}).then(v=>{tt=v; ttOk=true; delete errs.tt;}).catch(e=>errs.tt='TikTok: '+e.message)];
       if(force||Date.now()-ytAt>45000){ ytAt=Date.now(); jobs.push(FC.youtube({exactCount:24}).then(v=>{yt=v; delete errs.yt;}).catch(e=>errs.yt='YouTube: '+e.message)); }
       await Promise.all(jobs); snaps = await FC.snapshot(yt, tt);
-      M = FCM.build({yt, tt, snaps, hist, errs, salesToday}); lastOk=Date.now();
+      if(!ttLast) ttLast = (await FC.sget('fcTTLast')) || null;
+      M = FCM.build({yt, tt, snaps, hist, errs:Object.assign({},errs), salesToday, ttLast}); lastOk=Date.now();
+      const nl = FCM.ttLast(ttLast, M, ttOk); if(nl!==ttLast){ ttLast=nl; FC.sset({fcTTLast:nl}); }
     }
     render();
   } catch(e){ errs.load = 'Could not load: '+e.message; renderErr(); }
   finally { busy=false; }
+}
+
+/* phone: never fetch TikTok here. Use what the Mac synced, and keep this phone's own copy of the last good TikTok numbers */
+function phoneTT(m){
+  const key='fc_tt_phone', today=FCM.dkey(Date.now()); let last=ls(key);
+  if(m.followers && m.followers.tt!=null){ last={at:m.at, day:FCM.dkey(m.at), followers:m.followers.tt, all:m.all&&m.all.tt,
+    today: m.today&&m.today.tt ? m.today.tt.v : (last&&last.day===FCM.dkey(m.at)?last.today:null), v60: m.v60&&m.v60.tt ? m.v60.tt.v : null, syncedAt: (m.today&&m.today.tt&&m.today.tt.synced)||m.at};
+    ls(key,last); }
+  else if(last){ m.followers=m.followers||{}; m.followers.tt=last.followers; m.all=m.all||{}; if(m.all.tt==null) m.all.tt=last.all;
+    if(m.today && !m.today.tt && last.day===today && last.today!=null) m.today.tt={v:last.today, full:true, synced:last.syncedAt}; }
+  if(m.errs) delete m.errs.tt;   // TikTok read errors on the Mac are not something to fix on the phone
+  return m;
 }
 
 /* ---------------- render ---------------- */
@@ -54,9 +71,12 @@ function render(){
   count($('#fTotal'), tot||null); $('#fY').textContent=nf(fy); $('#fT').textContent=nf(ft);
   if(tot){ $('#fSplitY').style.width=(fy/tot*100)+'%'; $('#fSplitT').style.width=(ft/tot*100)+'%'; }
   $('#fToday').innerHTML = M.followers.today!=null ? `<span class="up">▲ ${nf(M.followers.today)}</span> today` : '';
+  const TL = M.ttLast;
+  const ttTxt = t => t ? nf(t.v)+(t.synced?` <small class="syn">synced ${ago(t.synced)}</small>`:'')
+    : TL&&TL.at ? `<small class="syn">synced ${ago(TL.at)}</small>` : '<small class="syn">waiting for Mac</small>';
   const pair = (o, el, sub, label) => { const y=o.yt, t=o.tt; count($(el), y||t ? (y?y.v:0)+(t?t.v:0) : null);
-    $(sub).innerHTML = y||t ? `<span class="dot yt"></span>${nf(y&&y.v)} &nbsp;<span class="dot tt"></span>${nf(t&&t.v)}${(y&&!y.full)||(t&&!t.full)?` · ${label}`:''}` : 'collecting… (needs a few minutes)'; };
-  pair(M.v60, '#v60', '#v60s', 'still filling up'); pair(M.today, '#vToday', '#vTodayS', 'since tracking started');
+    $(sub).innerHTML = y||t ? `<span class="dot yt"></span>${nf(y&&y.v)} &nbsp;<span class="dot tt"></span>${ttTxt(t)}${label?` · ${label}`:((y&&!y.full)?' · still filling up':'')}` : 'collecting… (needs a few minutes)'; };
+  pair(M.v60, '#v60', '#v60s', ''); pair(M.today, '#vToday', '#vTodayS', 'since midnight');
   count($('#vAll'), M.all.yt||M.all.tt ? (M.all.yt||0)+(M.all.tt||0) : null, short);
   $('#vAllS').innerHTML = `<span class="dot yt"></span>${short(M.all.yt)} &nbsp;<span class="dot tt"></span>${short(M.all.tt)}`;
   renderPeriods(); renderChart(); renderVids(); renderSched();
@@ -78,8 +98,7 @@ function renderPeriods(){
     ['🎬 Videos posted',k=>C[k].ytN==null&&C[k].ttN==null?'<span class="na">—</span>':`${C[k].ytN??'—'} <small>YT · TT ${C[k].ttN??'—'}</small>`]];
   $('#ptable').innerHTML = '<tr><th></th>'+P.map(([k,l])=>`<th class="${k===period?'on':''}">${l}</th>`).join('')+'</tr>'+
     rows.map(r=>`<tr class="${r[2]||''}"><td>${r[0]}</td>${P.map(([k])=>`<td class="${k===period?'on':''}">${r[1](k)}</td>`).join('')}</tr>`).join('');
-  $('#pnote').innerHTML = '“All time” followers are current totals; other columns are growth in that window. ≈ marks figures from YouTube/TikTok Studio (rounded or a day behind) until live tracking covers the window. '+
-    (M.firstSnap?`Live tracking since ${new Date(M.firstSnap).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}. `:'')+(M.histUpdated?`Studio numbers synced ${ago(Date.parse(M.histUpdated))}.`:'');
+  $('#pnote').innerHTML = M.histUpdated?`Studio numbers synced ${ago(Date.parse(M.histUpdated))}`:'';
   $('#ptabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{ period=b.dataset.p; ls('fc_period',period); renderPeriods(); });
 }
 function renderChart(){ const out=M.chart||[], max=Math.max(1,...out.map(o=>o.y+o.t));
@@ -114,7 +133,7 @@ function tasksFor(day){ const s=sched(), d=s.days[day]||{done:{},extra:[]}, up=(
 function renderSched(){
   const days=[...Array(7)].map((_,i)=>dkey(Date.now()-(6-i)*DAY)), c=2*Math.PI*12;
   $('#week').innerHTML=days.map(d=>{ const ts=tasksFor(d), pct=ts.length?ts.filter(t=>t.done).length/ts.length:0, dt=new Date(d+'T12:00:00');
-    return `<div class="day ${d===selDay?'sel':''}" data-d="${d}"><div class="d">${dt.toLocaleDateString('en-GB',{weekday:'short'})}</div><div class="n">${dt.getDate()}</div><svg class="ring" viewBox="0 0 30 30"><circle cx="15" cy="15" r="12" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="3"/><circle cx="15" cy="15" r="12" fill="none" stroke="${pct>=1?'#34E3A0':'#FF2D46'}" stroke-width="3" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c*(1-pct)}" transform="rotate(-90 15 15)"/></svg></div>`; }).join('');
+    return `<div class="day ${d===selDay?'sel':''}" data-d="${d}"><div class="d">${dt.toLocaleDateString('en-GB',{weekday:'short'})}</div><div class="n">${dt.getDate()}</div><svg class="ring" viewBox="0 0 30 30"><circle cx="15" cy="15" r="12" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="3"/><circle cx="15" cy="15" r="12" fill="none" stroke="${pct>=1?'#34E3A0':'#FFD76A'}" stroke-width="3" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c*(1-pct)}" transform="rotate(-90 15 15)"/></svg></div>`; }).join('');
   $('#week').querySelectorAll('.day').forEach(el=>el.onclick=()=>{ selDay=el.dataset.d; renderSched(); });
   const ts=tasksFor(selDay), done=ts.filter(t=>t.done).length;
   $('#schedTag').textContent=(selDay===dkey(Date.now())?'Today':new Date(selDay+'T12:00:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'}))+` · ${done}/${ts.length}`;
@@ -153,7 +172,7 @@ function demoSnaps(){ const n=Date.now(), o=[]; for(let i=200;i>=0;i--) o.push({
 $('#refresh').onclick=()=>tick(true);
 setInterval(()=>{ const d=new Date(); $('#clock').textContent=d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})+' · '+d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}); if(lastOk) $('#upd').textContent=(REMOTE?'From your Mac · ':'Updated ')+ago(lastOk); },1000);
 (async()=>{
-  if(EXT) snaps=(await FC.sget('fcSnaps'))||[];
+  if(LIVE) snaps=(await FC.sget('fcSnaps'))||[];
   if(!REMOTE) await loadHist();
   await pullSched(); renderSched(); await tick(true);
   pollSales().then(renderSched);

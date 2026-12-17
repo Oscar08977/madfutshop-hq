@@ -22,7 +22,7 @@ let cfg = store.load() || { storeId:'71178600', token:'', target:250, launch:'20
 const S = {
   orders:new Map(), carts:[], customersTotal:null, newCustToday:null, coupons:[],
   products:null, traffic:null, currency:'GBP', lastPollSec:0, lastSlow:0, lastProducts:0,
-  paused:false, busy:false, demo:false, ready:false, nextAt:0, errors:{}, newIds:new Set(), lastOk:0
+  paused:false, busy:false, demo:false, ready:false, nextAt:0, errors:{}, perm:{}, newIds:new Set(), lastOk:0
 };
 
 /* ====================== helpers ====================== */
@@ -105,7 +105,19 @@ async function fetchAll(path, params={}, max=3000){
 }
 
 /* ====================== polling ====================== */
-async function safe(key, fn){ try { await fn(); delete S.errors[key]; } catch(e){ S.errors[key] = e.message; } }
+/* a 401/403 on optional data (customers, traffic stats, coupons) just means the token is missing that read scope:
+   no red error box for it, only a small note in Settings */
+const SCOPES = { customers:'read_customers', stats:'read_store_stats', coupons:'read_discount_coupons' };
+async function safe(key, fn){
+  try { await fn(); delete S.errors[key]; delete S.perm[key]; }
+  catch(e){ if(SCOPES[key] && /refused access \((401|403)\)/.test(e.message)){ S.perm[key] = true; delete S.errors[key]; } else S.errors[key] = e.message; }
+}
+function renderPermNote(){
+  const el = document.getElementById('permNote'); if(!el) return;
+  const need = Object.keys(S.perm).filter(k=>S.perm[k]).map(k=>SCOPES[k]);
+  el.style.display = need.length ? 'block' : 'none';
+  el.innerHTML = need.length ? 'ℹ️ Some numbers are hidden: your Ecwid token needs ' + need.map(n=>`<code>${n}</code>`).join(' / ') + ' permission.' : '';
+}
 
 async function poll(initial){
   if(S.demo) return demoPoll(initial);
@@ -298,7 +310,7 @@ function render(){
     animate($('#kVisitors'), S.traffic.visitors, v=>nfmt(v));
     const conv = S.traffic.visitors ? m.ordToday/S.traffic.visitors*100 : 0;
     $('#kVisitorsSub').innerHTML = S.traffic.visitors ? `Conversion: <b>${conv.toFixed(1)}%</b>` : `Ecwid's visitor stats can lag by a few hours`;
-  } else { $('#kVisitors').textContent='—'; $('#kVisitorsSub').textContent = S.errors.stats ? 'Needs the read_store_stats scope' : 'No traffic data yet'; }
+  } else { $('#kVisitors').textContent='—'; $('#kVisitorsSub').textContent = S.perm.stats ? 'Needs a permission (see Settings)' : 'No traffic data yet'; }
   const cartV = S.carts.reduce((a,c)=>a+(+c.total||0),0);
   animate($('#kCarts'), S.carts.length, v=>nfmt(v));
   const withEmail = S.carts.filter(c=>c.email).length;
@@ -309,7 +321,8 @@ function render(){
   animate($('#sWeek'), pw, v=>moneyShort(v)); $('#sWeekSub').textContent = `${m.week.length} orders`;
   animate($('#sMonth'), pm, v=>moneyShort(v)); $('#sMonthSub').textContent = `${m.month.length} orders`;
   animate($('#s30'), p30, v=>moneyShort(v)); $('#s30Sub').textContent = `${m.last30.length} orders`;
-  if(S.customersTotal!=null){ animate($('#sCust'), S.customersTotal, v=>nfmt(v)); $('#sCustSub').textContent = `+${S.newCustToday??0} new today`; }
+  if(S.customersTotal!=null && !S.perm.customers){ animate($('#sCust'), S.customersTotal, v=>nfmt(v)); $('#sCustSub').textContent = `+${S.newCustToday??0} new today`; }
+  else if(S.perm.customers){ $('#sCust').textContent='—'; $('#sCustSub').textContent='Needs a permission (see Settings)'; }
   animate($('#sAwait'), m.awaitN, v=>nfmt(v)); $('#sAwaitSub').textContent = money(m.awaitV);
   if(S.products){ const live=S.products.filter(p=>p.enabled!==false);
     const low=live.filter(p=>!p.unlimited && p.quantity!=null && p.quantity<=5);
@@ -321,6 +334,7 @@ function render(){
   const errs = Object.entries(S.errors);
   const eb = $('#errors'); eb.style.display = errs.length ? 'block' : 'none';
   eb.innerHTML = errs.map(([k,v])=>`<b>${esc(k)}:</b> ${esc(v)}`).join('<br>');
+  renderPermNote();
   document.title = `${money(m.revToday,0)} today · MadFutShop HQ`;
 }
 
@@ -375,7 +389,7 @@ function renderCoupons(){
   const list = S.coupons.slice().sort((a,b)=>(b.orderCount||0)-(a.orderCount||0)).slice(0,6);
   const desc = c => c.discountType==='PERCENT' ? `${c.discount}% off` : c.discountType==='ABS' ? `${money(c.discount)} off` : c.discountType==='SHIPPING' ? 'Free shipping' : (c.discountType||'').toLowerCase().replace(/_/g,' ');
   $('#cpnList').innerHTML = list.length ? list.map(c=>`<div class="coupon"><code>${esc(c.code)}</code><span>${esc(c.name||desc(c))}${c.status&&c.status!=='ACTIVE'?' · '+esc(c.status.toLowerCase()):''}</span><b>${nfmt(c.orderCount||0)}×</b></div>`).join('')
-    : `<div class="empty">${S.errors.coupons ? 'Needs the read_discount_coupons scope' : 'No coupons found'}</div>`;
+    : `<div class="empty">${S.perm.coupons ? 'Needs a permission (see Settings)' : 'No coupons found'}</div>`;
 }
 
 /* ====================== charts ====================== */
@@ -563,7 +577,7 @@ function demoPoll(initial){
 function showApp(demo){
   S.demo = demo; $('#setup').hidden = true; $('#setup').style.display='none'; $('#app').hidden = false;
   $('#demoPill').style.display = demo ? 'inline-flex' : 'none';
-  S.orders.clear(); S.ready=false; S.lastPollSec=0; S.errors={};
+  S.orders.clear(); S.ready=false; S.lastPollSec=0; S.errors={}; S.perm={};
   if(!demo && loadCache()){ S.ready=true; render(); setLive(); cycle(false); }   // show the last numbers instantly, then catch up
   else cycle(true);
 }

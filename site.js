@@ -25,7 +25,7 @@ function show(pg){
   if(pg==='store') window.dispatchEvent(new Event('resize'));
   if(pg==='site' && Date.now()-siteAt > 20000){ siteAt=Date.now(); pollPack(); pollCounters(false).then(renderCodeEditor); pollSpins(); pollWheel(); pollHqStats(); }
   if(pg==='inbox') loadInbox();
-  if(pg==='fc' && !$('#fcFrame')){ const f=document.createElement('iframe'); f.id='fcFrame'; f.src='fc.html?embed=1&v=8'; f.title='FutCentral HQ'; f.scrolling='no';
+  if(pg==='fc' && !$('#fcFrame')){ const f=document.createElement('iframe'); f.id='fcFrame'; f.src='fc.html?embed=1&v=10'; f.title='FutCentral HQ'; f.scrolling='no';
     f.addEventListener('load', fitFc); $('#pgFc').appendChild(f); }
   if(pg==='fc') fitFc();
 }
@@ -213,17 +213,28 @@ function renderInbox(){
   const open = items.filter(i=>!done.has(i.id));
   const badge = $('#inboxBadge'); badge.textContent = open.length; badge.classList.toggle('show', open.length>0);
   $('#inboxSub').textContent = d.note==='nokey' ? 'Enter your HQ key (Site tab → Codes) to see Claude\'s inbox check on this phone.' : d.note==='unavailable' ? 'The inbox file could not be read. Claude\'s inbox check only shows on the Mac where it runs.' :
-    d.updated ? `Checked ${H.ago(Date.parse(d.updated))} by Claude · ${d.checked||'Instagram + Discord'} · Claude only reads, it never replies for you` : 'No inbox check has finished yet. Claude needs your Mac awake with Chrome open to read Instagram and Discord.';
+    d.updated ? `Checked ${H.ago(Date.parse(d.updated))} · ${d.checked||'Instagram + Discord'}` : 'No inbox check has finished yet. Claude needs your Mac awake with Chrome open to read Instagram and Discord.';
   const list = items.filter(i => inboxFilter==='all' || (inboxFilter==='open' ? !done.has(i.id) : done.has(i.id)));
   const icon = s => s==='discord' ? '💬' : s==='instagram' ? '📸' : '✉️';
   $('#inboxList').innerHTML = list.length ? list.map(i=>`<div class="msg ${esc(i.severity||'normal')}">
       <div class="src">${icon(i.source)}</div>
       <div><h4><span class="sev ${esc(i.severity||'normal')}">${esc(i.severity||'normal')}</span>${esc(i.from||'Someone')}<small style="color:var(--dim);font-weight:500">${esc(i.account||i.source||'')}</small></h4>
         <p>${esc(i.summary||'')}</p>${i.suggested?`<div class="sug">💡 ${esc(i.suggested)}</div>`:''}
+        ${i.reply?`<div class="reply"><div class="rh">Suggested reply<button data-copy="${esc(i.id)}">Copy</button></div><div class="rt">${esc(i.reply)}</div></div>`:''}
         <div class="meta">${esc(i.category||'')} · ${i.received? H.ago(Date.parse(i.received)) : ''}</div></div>
       <div class="act">${i.link?`<a href="${esc(i.link)}" target="_blank" rel="noopener">Open ↗</a>`:''}<button data-done="${esc(i.id)}">${done.has(i.id)?'↩ Undo':'✓ Done'}</button></div>
     </div>`).join('') : `<div class="card empty">${inboxFilter==='open' ? '🎉 Nothing needs you right now.' : 'Nothing here.'}</div>`;
 }
+/* copy a suggested reply (works in the iPhone app too) */
+function copyText(t){
+  if(navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t);
+  return new Promise((res,rej)=>{ const ta=document.createElement('textarea'); ta.value=t; ta.setAttribute('readonly',''); ta.style.cssText='position:fixed;top:0;left:0;opacity:0;font-size:16px';
+    document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0,t.length); const ok=document.execCommand('copy'); ta.remove(); ok?res():rej(); });
+}
+document.addEventListener('click', e => { const b=e.target.closest('[data-copy]'); if(!b) return;
+  const it=((inbox&&inbox.items)||[]).find(x=>String(x.id)===b.dataset.copy); if(!it||!it.reply) return;
+  copyText(it.reply).then(()=>{ b.textContent='Copied ✓'; b.classList.add('ok'); }).catch(()=>{ b.textContent='Select & copy'; })
+    .finally(()=>setTimeout(()=>{ b.textContent='Copy'; b.classList.remove('ok'); },2000)); });
 document.addEventListener('click', e => { const b=e.target.closest('[data-done]'); if(!b) return; const s=doneSet(), id=b.dataset.done; s.has(id)?s.delete(id):s.add(id); ls('mfs_hq_done', JSON.stringify([...s])); renderInbox(); });
 
 /* ---------------- demo data ---------------- */
@@ -233,9 +244,9 @@ function demoPack(){ const n=Date.now();
     list:{best:[['Kacper','Mbappé 97','score 97'],['Noah','Messi 96','score 96'],['Liam','Haaland 95','score 95']],top:[['Bellingham',91,'sp',412],['Saka',88,'g',388],['Rice',87,'g',350]]} };
 }
 function demoInbox(){ const n=Date.now(); return { updated:new Date(n-12*60000).toISOString(), checked:'Instagram @madfutstore27 + Discord', items:[
-  {id:'d1',source:'instagram',account:'@madfutstore27',from:'@kyl3_fut',severity:'urgent',category:'Order problem',summary:'Paid £55 for the Christmas Deal 2 hours ago and says nothing arrived in game. Sent order #68241 and a screenshot.',suggested:'Check order #68241 delivery and reply with the fix or a Discord ticket link.',received:new Date(n-2*3600000).toISOString(),link:'https://www.instagram.com/direct/inbox/'},
-  {id:'d2',source:'discord',account:'MadFutShop server',from:'TomTheTrader',severity:'high',category:'Chargeback threat',summary:'Says he will open a PayPal dispute if his bot trades aren\'t added today.',suggested:'Reply calmly with the delivery status before he files the dispute.',received:new Date(n-50*60000).toISOString()},
-  {id:'d3',source:'instagram',account:'@madfut.apps',from:'@futpartners',severity:'normal',category:'Collab offer',summary:'Creator with 80k followers wants a paid shout-out swap in January.',received:new Date(n-5*3600000).toISOString()}]}; }
+  {id:'d1',source:'instagram',account:'@madfutstore27',from:'@kyl3_fut',severity:'urgent',category:'Order problem',summary:'Paid £55 for the Christmas Deal 2 hours ago and says nothing arrived in game. Sent order #68241 and a screenshot.',suggested:'Check order #68241 delivery and reply with the fix or a Discord ticket link.',reply:'On it man, checking order #68241 now. Open a ticket in our Discord and I\'ll sort it there.',received:new Date(n-2*3600000).toISOString(),link:'https://www.instagram.com/direct/inbox/'},
+  {id:'d2',source:'discord',account:'MadFutShop server',from:'TomTheTrader',severity:'high',category:'Chargeback threat',summary:'Says he will open a PayPal dispute if his bot trades aren\'t added today.',suggested:'Reply calmly with the delivery status before he files the dispute.',reply:'No need for that bro, your bot trades are getting added today. I\'ll message you the second they\'re in.',received:new Date(n-50*60000).toISOString()},
+  {id:'d3',source:'instagram',account:'@madfut.apps',from:'@futpartners',severity:'normal',category:'Collab offer',summary:'Creator with 80k followers wants a paid shout-out swap in January.',reply:'Sounds good, send me your rates and stats and we\'ll sort a date.',received:new Date(n-5*3600000).toISOString()}]}; }
 
 /* ---------------- loops ---------------- */
 setInterval(()=>{ if(!H.S.ready || H.S.paused) return;

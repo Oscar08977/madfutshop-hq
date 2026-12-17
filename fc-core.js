@@ -11,12 +11,16 @@ var FC = (function () {
     return Math.round(n * (/^(k|thousand)/.test(unit) ? 1e3 : /^(m|million)/.test(unit) ? 1e6 : /^(b|billion)/.test(unit) ? 1e9 : 1)); }
 
   /* ---------------- TikTok ---------------- */
+  /* TikTok is only read live in Chrome on the Mac; phones/tablets use the last synced numbers instead */
+  function macChrome() { try { var ua = navigator.userAgent || ''; return /Macintosh|Mac OS X/.test(ua) && !/iPhone|iPad|iPod|Android|Mobile/.test(ua) && (navigator.maxTouchPoints || 0) < 2 && /Chrome\//.test(ua); } catch (e) { return false; } }
   async function tiktok(opts) {
     opts = opts || {};
+    if (!macChrome()) throw new Error('live TikTok only runs in Chrome on the Mac');
     var html = await (await fetch(TT + '?lang=en', { credentials: 'include', cache: 'no-store' })).text();
     var m = html.match(/<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>([\s\S]*?)<\/script>/);
     if (!m) throw new Error('TikTok page could not be read');
-    var u = JSON.parse(m[1]).__DEFAULT_SCOPE__['webapp.user-detail'].userInfo;
+    var u; try { u = JSON.parse(m[1]).__DEFAULT_SCOPE__['webapp.user-detail'].userInfo; } catch (e) { throw new Error('TikTok page could not be read'); }
+    if (!u || !u.user) throw new Error('TikTok page could not be read');
     var s2 = u.statsV2 || {}, s = u.stats || {};
     var res = { followers: num(s2.followerCount || s.followerCount), likes: num(s2.heartCount || s.heartCount), videos: num(s2.videoCount || s.videoCount),
       avatar: u.user && (u.user.avatarMedium || u.user.avatarThumb), name: u.user && u.user.nickname };
@@ -25,7 +29,9 @@ var FC = (function () {
     var cursor = 0, items = [];
     for (var p = 0; p < (full ? 10 : 1); p++) {
       var r = await fetch('https://www.tiktok.com/api/post/item_list/?aid=1988&count=35&cursor=' + cursor + '&secUid=' + encodeURIComponent(mem.ttSec), { credentials: 'include', cache: 'no-store' });
-      var d = await r.json();
+      var txt = await r.text(), d = null;
+      try { d = txt ? JSON.parse(txt) : null; } catch (e) { d = null; }
+      if (!d) break;   // TikTok sometimes answers with an empty body: keep what we have
       (d.itemList || []).forEach(function (i) { items.push(i); });
       if (!d.hasMore) break; cursor = d.cursor;
     }
@@ -119,5 +125,5 @@ var FC = (function () {
     return { yt: yt, tt: tt, snaps: snaps, ytErr: r[0].reason && String(r[0].reason.message || r[0].reason), ttErr: r[1].reason && String(r[1].reason.message || r[1].reason) };
   }
 
-  return { collect: collect, youtube: youtube, tiktok: tiktok, snapshot: snapshot, sget: sget, sset: sset, DAY: DAY };
+  return { macChrome: macChrome, collect: collect, youtube: youtube, tiktok: tiktok, snapshot: snapshot, sget: sget, sset: sset, DAY: DAY };
 })();

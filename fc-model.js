@@ -57,12 +57,22 @@ var FCM = (function () {
       return r;
     }
     var m = { at: now, errs: st.errs || {}, periods: {} };
+    var TL = st.ttLast || null;   // last good TikTok reading (kept by the Mac)
     m.followers = { yt: ytSubs(), tt: tt && tt.followers };
     var fdY = delta('ys', sod()), fdT = delta('tf', sod()); m.followers.today = (fdY || fdT) ? (fdY ? fdY.v : 0) + (fdT ? fdT.v : 0) : null;
     function pack(d) { return d ? { v: d.v, full: d.full, since: d.since } : null; }
     m.v60 = { yt: pack(ytDelta(now - HOUR)), tt: pack(ttDelta(now - HOUR)) };
     m.today = { yt: pack(ytDelta(sod())), tt: pack(ttDelta(sod())) };
     m.all = { yt: yt && yt.totalViews, tt: tt && tt.complete ? tt.totalViews : null };
+    // TikTok not readable right now: fall back to the last synced numbers
+    if (TL) {
+      if (m.followers.tt == null && TL.followers != null) m.followers.tt = TL.followers;
+      if (m.all.tt == null && TL.all != null) m.all.tt = TL.all;
+      if (!m.today.tt && TL.today != null && TL.day === dkey(now)) m.today.tt = { v: TL.today, full: true, since: sod(), synced: TL.at };
+      if (!m.v60.tt && TL.v60 != null && now - TL.at < 2 * HOUR) m.v60.tt = { v: TL.v60, full: true, since: now - HOUR, synced: TL.at };
+      if (!tt && m.errs.tt) m.errs.tt = 'TikTok: showing last synced numbers (' + ago(TL.at) + ' ago)';
+    }
+    m.ttLast = TL;
     PERIODS.forEach(function (p) { m.periods[p[0]] = cell(p[0]); });
     m.chart = [];
     for (var i = 17; i >= 0; i--) { var e = now - i * 10 * MIN, s = e - 10 * MIN, y = ytDelta(s, e), t = ttDelta(s, e), cov = snaps.length && snaps[0].t <= s;
@@ -79,5 +89,13 @@ var FCM = (function () {
     if (st.salesToday != null) m.salesToday = st.salesToday;
     return m;
   }
-  return { build: build, PERIODS: PERIODS, dkey: dkey, sod: sod };
+  /* remember the last good TikTok numbers so a failed read (or the phone) still has something real to show */
+  function ttLast(prev, m, ttOk) {
+    if (!ttOk || !m) return prev || null;
+    var now = Date.now(), t = { at: now, day: dkey(now), followers: m.followers.tt, all: m.all.tt != null ? m.all.tt : (prev && prev.all) };
+    if (m.today.tt && !m.today.tt.synced) t.today = m.today.tt.v; else if (prev && prev.day === t.day) t.today = prev.today;
+    if (m.v60.tt && !m.v60.tt.synced) t.v60 = m.v60.tt.v;
+    return t;
+  }
+  return { build: build, ttLast: ttLast, PERIODS: PERIODS, dkey: dkey, sod: sod };
 })();
