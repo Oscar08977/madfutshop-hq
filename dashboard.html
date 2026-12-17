@@ -355,6 +355,9 @@ body.fcOn footer,body.fcOn #errors,body.fcOn #pgStore,body.fcOn #pgSite,body.fcO
   body > #tabs{position:fixed;left:0;right:0;bottom:0;z-index:80;transform:translateZ(0);-webkit-transform:translateZ(0);background:rgba(20,14,44,.98);border-radius:18px 18px 0 0;border-left:0;border-right:0;border-bottom:0;padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
   #app{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
   #revealPill{top:calc(10px + env(safe-area-inset-top))}
+  /* v13: hidden pill goes fully off screen (it peeked out above the notch) */
+  #revealPill{transform:translate(-50%,calc(-100% - 20px - env(safe-area-inset-top)));opacity:0;visibility:hidden;transition:transform .3s,opacity .3s,visibility 0s .3s}
+  body.reveal #revealPill{transform:translate(-50%,0);opacity:1;visibility:visible;transition:transform .3s,opacity .3s,visibility 0s}
   #toasts{top:calc(12px + env(safe-area-inset-top));right:12px;left:12px}
   /* the big blurred blobs and frosted cards are the heaviest thing to draw on a phone */
   #bg .blob{animation:none;filter:blur(70px)}
