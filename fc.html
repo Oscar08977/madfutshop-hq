@@ -2,7 +2,20 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+<style id="noZoom">
+html,body{touch-action:pan-y;overscroll-behavior:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html,body{overflow-x:hidden;max-width:100%}
+*{-webkit-tap-highlight-color:transparent}
+input,select,textarea{font-size:16px!important}
+</style>
+<script>
+/* fixed screen: block pinch-zoom and double-tap zoom (iOS ignores user-scalable on its own) */
+(function(){
+  ['gesturestart','gesturechange','gestureend'].forEach(function(t){ document.addEventListener(t,function(e){ e.preventDefault(); },{passive:false}); });
+  document.addEventListener('touchmove',function(e){ if(e.touches.length>1 || (e.scale && e.scale!==1)) e.preventDefault(); },{passive:false});
+})();
+</script>
 <meta name="robots" content="noindex, nofollow">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0B0C10">

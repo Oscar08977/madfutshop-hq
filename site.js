@@ -25,7 +25,7 @@ function show(pg){
   if(pg==='store') window.dispatchEvent(new Event('resize'));
   if(pg==='site' && Date.now()-siteAt > 20000){ siteAt=Date.now(); pollPack(); pollCounters(false).then(renderCodeEditor); pollSpins(); pollWheel(); pollHqStats(); }
   if(pg==='inbox') loadInbox();
-  if(pg==='fc' && !$('#fcFrame')){ const f=document.createElement('iframe'); f.id='fcFrame'; f.src='fc.html?embed=1&v=7'; f.title='FutCentral HQ'; f.scrolling='no';
+  if(pg==='fc' && !$('#fcFrame')){ const f=document.createElement('iframe'); f.id='fcFrame'; f.src='fc.html?embed=1&v=8'; f.title='FutCentral HQ'; f.scrolling='no';
     f.addEventListener('load', fitFc); $('#pgFc').appendChild(f); }
   if(pg==='fc') fitFc();
 }
