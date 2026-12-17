@@ -558,17 +558,24 @@ const APP_URL = 'https://oscar08977.github.io/madfutshop-hq/dashboard.html';
 function makeSetupCode(){ let k=''; try{ k=localStorage.getItem('mfs_hq_key')||''; }catch{}
   const b = btoa(unescape(encodeURIComponent(JSON.stringify({s:cfg.storeId,t:cfg.token,g:cfg.target,k}))));
   return 'HQ1.'+b.replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
-function readSetupCode(code){ code=String(code||'').trim().replace(/^.*#setup=/,''); if(!code.startsWith('HQ1.')) throw new Error('That is not a setup code. It starts with HQ1.');
+function readSetupCode(code){ code=String(code||'').trim().replace(/^.*#setup=/,''); if(!code) throw new Error('Paste the setup code first.'); if(!code.startsWith('HQ1.')) throw new Error('That is not a setup code. It should start with HQ1.');
   let b=code.slice(4).replace(/-/g,'+').replace(/_/g,'/'); while(b.length%4) b+='=';
-  const d=JSON.parse(decodeURIComponent(escape(atob(b)))); if(!d.t) throw new Error('This setup code has no store token. Connect the store on your Mac first.'); return d; }
+  let d; try { d=JSON.parse(decodeURIComponent(escape(atob(b)))); } catch(e){ throw new Error('The setup code is incomplete or got changed while copying. Copy it again from your Mac (it is about '+(code.length>40?'':'')+'150+ characters long).'); } if(!d.t) throw new Error('This setup code has no store token. Connect the store on your Mac first.'); return d; }
 async function applySetup(code){
-  const err=$('#setupErr'); err.style.display='none';
+  const err=$('#setupErr'), msg=$('#setupMsg'), btn=$('#btnSetup'); err.style.display='none';
+  const say=(t,bad)=>{ if(msg){ msg.style.color=bad?'#ffb4c2':'var(--muted)'; msg.textContent=t; msg.scrollIntoView({block:'center',behavior:'smooth'}); } };
+  btn.disabled=true; btn.textContent='Connecting…'; say('Reading your setup code…');
   try { const d=readSetupCode(code);
     $('#inStore').value=d.s||'71178600'; $('#inToken').value=d.t; if(d.g) $('#inTarget').value=d.g;
     if(d.k){ try{ localStorage.setItem('mfs_hq_key', d.k); }catch{} }
     try{ history.replaceState(null,'',location.pathname); }catch{}
-    await connect();
-  } catch(e){ err.textContent=e.message; err.style.display='block'; }
+    say('Code OK. Connecting to your store…');
+    cfg = {...cfg, storeId:$('#inStore').value.trim(), token:d.t, target:+$('#inTarget').value||0};
+    try { await api('orders', {limit:1}); }
+    catch(e){ throw new Error('Your store refused the connection: '+e.message); }
+    store.save(cfg); say('✓ Connected! Opening your dashboard…'); setTimeout(()=>showApp(false), 400);
+  } catch(e){ say('⚠️ '+e.message, true); }
+  finally { btn.disabled=false; btn.textContent='Use setup code'; }
 }
 $('#btnSetup').onclick=()=>applySetup($('#inSetup').value);
 $('#mPhone').onclick=()=>{ if(!cfg.token){ alert('Connect your store first.'); return; }
