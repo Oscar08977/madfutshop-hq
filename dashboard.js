@@ -553,8 +553,31 @@ document.addEventListener('keydown', e => { if(e.target.tagName==='INPUT') retur
 document.addEventListener('pointerdown', ()=>{ if(audioCtx && audioCtx.state==='suspended') audioCtx.resume(); }, {once:false});
 
 window.HQ = { get cfg(){return cfg;}, S, money, esc, nfmt, animate, flag, ago, toast, chaChing };
+/* ---------- phone setup code ---------- */
+const APP_URL = 'https://oscar08977.github.io/madfutshop-hq/dashboard.html';
+function makeSetupCode(){ let k=''; try{ k=localStorage.getItem('mfs_hq_key')||''; }catch{}
+  const b = btoa(unescape(encodeURIComponent(JSON.stringify({s:cfg.storeId,t:cfg.token,g:cfg.target,k}))));
+  return 'HQ1.'+b.replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
+function readSetupCode(code){ code=String(code||'').trim().replace(/^.*#setup=/,''); if(!code.startsWith('HQ1.')) throw new Error('That is not a setup code. It starts with HQ1.');
+  let b=code.slice(4).replace(/-/g,'+').replace(/_/g,'/'); while(b.length%4) b+='=';
+  const d=JSON.parse(decodeURIComponent(escape(atob(b)))); if(!d.t) throw new Error('This setup code has no store token. Connect the store on your Mac first.'); return d; }
+async function applySetup(code){
+  const err=$('#setupErr'); err.style.display='none';
+  try { const d=readSetupCode(code);
+    $('#inStore').value=d.s||'71178600'; $('#inToken').value=d.t; if(d.g) $('#inTarget').value=d.g;
+    if(d.k){ try{ localStorage.setItem('mfs_hq_key', d.k); }catch{} }
+    try{ history.replaceState(null,'',location.pathname); }catch{}
+    await connect();
+  } catch(e){ err.textContent=e.message; err.style.display='block'; }
+}
+$('#btnSetup').onclick=()=>applySetup($('#inSetup').value);
+$('#mPhone').onclick=()=>{ if(!cfg.token){ alert('Connect your store first.'); return; }
+  const code=makeSetupCode(), link=APP_URL+'#setup='+code; $('#phoneCode').value=code; $('#phoneBox').hidden=false;
+  try { const q=qrcode(0,'L'); q.addData(link); q.make(); $('#qrBox').innerHTML=q.createSvgTag({cellSize:4,margin:2}); } catch(e){ $('#qrBox').textContent='QR could not be drawn, use the code below.'; } };
+$('#phoneCopy').onclick=()=>{ $('#phoneCode').select(); (navigator.clipboard? navigator.clipboard.writeText($('#phoneCode').value) : Promise.reject()).then(()=>{ $('#phoneCopy').textContent='Copied ✓'; }).catch(()=>document.execCommand('copy')); };
 // boot
 $('#inTarget').value = cfg.target ?? 250;
-if(/[?&#]demo\b/.test(location.href)) showApp(true);
+if(/#setup=HQ1\./.test(location.hash)) applySetup(location.hash);
+else if(/[?&#]demo\b/.test(location.href)) showApp(true);
 else if(cfg.token){ $('#inToken').value = cfg.token; showApp(false); }
 })();

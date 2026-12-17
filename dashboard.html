@@ -331,6 +331,10 @@ body.reveal #revealPill{transform:translate(-50%,0)}
       <button class="btn btn-ghost" id="btnDemo">Preview with demo data</button>
     </div>
     <div class="setup-err" id="setupErr"></div>
+    <div style="margin-top:18px;border-top:1px solid var(--line);padding-top:16px">
+      <label class="field"><span>📱 On your phone? Paste the setup code from your Mac (Mac dashboard → ⚙ Settings → Set up my phone)</span><input id="inSetup" placeholder="HQ1.xxxxxxxx" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+      <button class="btn btn-ghost" id="btnSetup">Use setup code</button>
+    </div>
     <details class="help">
       <summary>Where do I get the secret token?</summary>
       <ol>
@@ -513,10 +517,20 @@ body.reveal #revealPill{transform:translate(-50%,0)}
       <button class="btn btn-ghost" id="mClose">Close</button>
       <button class="btn btn-ghost" id="mLock" style="margin-left:auto">🔒 Disconnect</button>
     </div>
+    <div style="margin-top:18px;border-top:1px solid var(--line);padding-top:16px">
+      <button class="btn btn-gold" id="mPhone" style="width:100%">📱 Set up my phone</button>
+      <div id="phoneBox" hidden style="margin-top:14px;text-align:center">
+        <div id="qrBox" style="background:#fff;border-radius:16px;padding:12px;display:inline-block;line-height:0"></div>
+        <p style="color:var(--muted);font-size:13.5px;line-height:1.5;margin:12px 0">Scan with your phone camera, then tap <b>Add to Home Screen</b>.<br>Already installed the app? Copy the code below and paste it into the app's setup screen.</p>
+        <div style="display:flex;gap:8px"><input id="phoneCode" readonly style="flex:1;background:#1b1633;border:1px solid #2c2650;border-radius:10px;padding:10px;font-size:12px;color:var(--muted)"><button class="btn btn-ghost" id="phoneCopy" style="padding:10px 14px">Copy</button></div>
+        <p style="color:#ffb4c2;font-size:12.5px;margin-top:10px">🔒 This code contains your store token and HQ key. Only show or send it to your own phone.</p>
+      </div>
+    </div>
     <div class="privacy">Disconnect removes the saved token from this browser.</div>
   </div>
 </div>
 
+<script src="qrcode.js"></script>
 <script src="dashboard.js"></script>
 <script src="site.js"></script>
 <script src="pwa.js"></script>
