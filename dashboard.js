@@ -61,17 +61,23 @@ function flashCard(id){ const el=document.getElementById(id); if(!el) return; el
 
 /* ====================== Ecwid API ====================== */
 const BACKEND = 'https://script.google.com/macros/s/AKfycbwW25Fz5r9Ywy0gLT3bxVHr2nO24osyCNZ5t5a-grEmX9FQ9h-SwcohUlLLR1L6gX8a/exec';
-async function apiProxy(path, params){
+let pq = [], pqT = null;
+function apiProxy(path, params){
+  return new Promise((res, rej) => { pq.push({path, params, res, rej}); if(!pqT) pqT = setTimeout(flushProxy, 30); });
+}
+async function flushProxy(){
+  const batch = pq.splice(0, 20); pqT = pq.length ? setTimeout(flushProxy, 0) : null;
   let k=''; try{ k=localStorage.getItem('mfs_hq_key')||''; }catch{}
-  if(!k) throw new Error('Your HQ key is missing on this device. Use the setup code from your Mac again.');
-  let r; try { r = await fetch(BACKEND, {method:'POST', body: JSON.stringify({hq:'ecwid', k, path, params})}); }
-  catch(e){ throw new Error('Could not reach your backend (check your internet connection).'); }
-  const d = await r.json().catch(()=>null);
-  if(!d) throw new Error('Your backend sent an unreadable answer.');
-  if(!d.ok) throw new Error(d.err==='key' ? 'Your HQ key was not accepted.' : d.err==='no ECWID_TOKEN' ? 'Your backend has no store token (ECWID_TOKEN).' : 'Backend: '+d.err);
-  if(d.status===401||d.status===403) throw new Error(`Ecwid refused access (${d.status}) – this data needs an extra permission on your store token.`);
-  if(d.status>=400) throw new Error('Ecwid error '+d.status);
-  return JSON.parse(d.body);
+  const fail = msg => batch.forEach(b => b.rej(new Error(msg)));
+  if(!k) return fail('Your HQ key is missing on this device. Use the setup code from your Mac again.');
+  let d;
+  try { const r = await fetch(BACKEND, {method:'POST', body: JSON.stringify({hq:'ecwid_batch', k, calls: batch.map(b=>({path:b.path, params:b.params}))})}); d = await r.json(); }
+  catch(e){ return fail('Could not reach your backend (check your internet connection).'); }
+  if(!d || !d.ok) return fail(d && d.err==='key' ? 'Your HQ key was not accepted.' : d && d.err==='no ECWID_TOKEN' ? 'Your backend has no store token (ECWID_TOKEN).' : 'Backend: '+(d&&d.err||'no answer'));
+  batch.forEach((b, i) => { const x = (d.results||[])[i] || {};
+    if(x.status===401||x.status===403) b.rej(new Error(`Ecwid refused access (${x.status}) – this data needs an extra permission on your store token.`));
+    else if(!x.status || x.status>=400) b.rej(new Error('Ecwid error '+(x.status||x.err)));
+    else { try { b.res(JSON.parse(x.body)); } catch(e){ b.rej(new Error('Unreadable Ecwid answer')); } } });
 }
 async function api(path, params={}){
   if(cfg.proxy) return apiProxy(path, Object.fromEntries(Object.entries(params).filter(([,v])=>v!==undefined&&v!==null)));
@@ -166,10 +172,25 @@ function mergeOrders(list, initial){
   fresh.sort((a,b)=>oTs(a)-oTs(b)).forEach(celebrate);
 }
 
+const CACHE_KEY='mfs_hq_cache_v1'; let cacheSavedAt=0;
+function saveCache(){
+  if(S.demo || Date.now()-cacheSavedAt < 20000) return; cacheSavedAt = Date.now();
+  const slim = o => ({id:o.id, orderNumber:o.orderNumber, total:o.total, refundedAmount:o.refundedAmount, paymentStatus:o.paymentStatus, createTimestamp:o.createTimestamp, createDate:o.createDate,
+    items:(o.items||[]).map(i=>({name:i.name, price:i.price, quantity:i.quantity, sku:i.sku})), billingPerson:o.billingPerson?{name:(o.billingPerson.name||'').split(' ')[0], countryCode:o.billingPerson.countryCode}:null});
+  const c = { at:Date.now(), storeId:cfg.storeId, lastPollSec:S.lastPollSec, orders:[...S.orders.values()].map(slim), carts:S.carts.map(x=>({total:x.total, email:x.email?1:''})),
+    customersTotal:S.customersTotal, newCustToday:S.newCustToday, coupons:S.coupons.map(x=>({code:x.code,name:x.name,orderCount:x.orderCount,discountType:x.discountType,discount:x.discount,status:x.status})),
+    products:S.products?S.products.map(p=>({enabled:p.enabled, unlimited:p.unlimited, quantity:p.quantity})):null, traffic:S.traffic, currency:S.currency };
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify(c)); } catch {}
+}
+function loadCache(){
+  try { const c = JSON.parse(localStorage.getItem(CACHE_KEY)||'null'); if(!c || c.storeId!==cfg.storeId || Date.now()-c.at > 3*DAY) return false;
+    c.orders.forEach(o=>S.orders.set(o.id,o)); S.carts=c.carts||[]; S.customersTotal=c.customersTotal; S.newCustToday=c.newCustToday; S.coupons=c.coupons||[];
+    S.products=c.products; S.traffic=c.traffic; if(c.currency){ S.currency=c.currency; fmtCache={}; } S.lastPollSec=c.lastPollSec||0; S.lastOk=c.at; return true; } catch { return false; }
+}
 async function cycle(initial=false){
   if(S.busy) return; S.busy = true; setLive();
   try { await poll(initial); S.lastOk = Date.now(); }
-  finally { S.busy=false; S.nextAt = Date.now()+REFRESH_MS; S.ready = true; render(); setLive(); }
+  finally { S.busy=false; S.nextAt = Date.now()+REFRESH_MS; S.ready = true; render(); setLive(); saveCache(); }
 }
 
 /* ====================== metrics ====================== */
@@ -536,7 +557,8 @@ function showApp(demo){
   S.demo = demo; $('#setup').hidden = true; $('#setup').style.display='none'; $('#app').hidden = false;
   $('#demoPill').style.display = demo ? 'inline-flex' : 'none';
   S.orders.clear(); S.ready=false; S.lastPollSec=0; S.errors={};
-  cycle(true);
+  if(!demo && loadCache()){ S.ready=true; render(); setLive(); cycle(false); }   // show the last numbers instantly, then catch up
+  else cycle(true);
 }
 async function connect(){
   const err = $('#setupErr'); err.style.display='none';

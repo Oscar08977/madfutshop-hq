@@ -16,13 +16,16 @@ const demo = () => H.S.demo;
 const ls = (k,v) => { try { if(v===undefined) return localStorage.getItem(k); localStorage.setItem(k,v); } catch { return null; } };
 
 /* ---------------- tabs ---------------- */
+let siteAt = 0;
 function show(pg){
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on', b.dataset.pg===pg));
-  ['store','site','inbox'].forEach(p=>{ const el=document.getElementById('pg'+p[0].toUpperCase()+p.slice(1)); if(el) el.hidden = p!==pg; });
+  ['store','site','inbox','fc'].forEach(p=>{ const el=document.getElementById('pg'+p[0].toUpperCase()+p.slice(1)); if(el) el.hidden = p!==pg; });
+  document.body.classList.toggle('fcOn', pg==='fc');
   ls('mfs_hq_tab', pg); window.scrollTo({top:0});
   if(pg==='store') window.dispatchEvent(new Event('resize'));
-  if(pg==='site') { pollPack(); pollCounters(true).then(renderCodeEditor); pollSpins(); pollWheel(); pollHqStats(); }
+  if(pg==='site' && Date.now()-siteAt > 20000){ siteAt=Date.now(); pollPack(); pollCounters(false).then(renderCodeEditor); pollSpins(); pollWheel(); pollHqStats(); }
   if(pg==='inbox') loadInbox();
+  if(pg==='fc' && !$('#fcFrame')){ const f=document.createElement('iframe'); f.id='fcFrame'; f.src='fc.html?embed=1&v=6'; f.title='FutCentral HQ'; $('#pgFc').appendChild(f); }
 }
 document.querySelectorAll('#tabs button').forEach(b=>b.addEventListener('click',()=>show(b.dataset.pg)));
 
@@ -221,7 +224,8 @@ setInterval(()=>{ if(!H.S.ready || H.S.paused) return;
   if(!$('#pgSite').hidden){ pollPack(); pollCounters(false); pollSpins(); pollHqStats(); if(Date.now()%60000<10000) pollWheel(); }
 }, 10000);
 setInterval(()=>{ if(H.S.ready) loadInbox(); }, 60000);
-const wait = setInterval(()=>{ if(!H.S.ready) return; clearInterval(wait); loadInbox(); const hp=(location.hash.match(/^#(store|site|inbox)$/)||[])[1]; show(hp||ls('mfs_hq_tab')||'store'); }, 300);
+{ const hp=(location.hash.match(/^#(store|site|inbox|fc)$/)||[])[1]; show(hp||ls('mfs_hq_tab')||'store'); }
+const wait = setInterval(()=>{ if(!H.S.ready) return; clearInterval(wait); loadInbox(); }, 300);
 const EXT = !!(window.chrome && chrome.storage && chrome.runtime && chrome.runtime.id);
 if(EXT && hqKey()) chrome.storage.local.set({hqKey: hqKey()});
 })();
