@@ -40,6 +40,10 @@ function fitFc(){
 }
 setInterval(()=>{ if(document.body.classList.contains('fcOn')) fitFc(); }, 1500);
 document.querySelectorAll('#tabs button').forEach(b=>b.addEventListener('click',()=>show(b.dataset.pg)));
+/* on a phone the tab bar lives directly under <body> so iPhone always draws it at the bottom; on a big screen it sits in the header */
+{ const tabs=$('#tabs'), hdr=$('header.top'), app=$('#app'), mq=matchMedia('(max-width:700px)');
+  const place=()=>{ if(mq.matches){ if(tabs.parentNode!==document.body) app.after(tabs); } else if(tabs.parentNode!==hdr){ hdr.insertBefore(tabs, hdr.querySelector('.spacer')); } };
+  place(); mq.addEventListener ? mq.addEventListener('change', place) : mq.addListener(place); }
 
 /* ---------------- privacy: tap to reveal for 3 s ---------------- */
 let revT=null, revI=null;
@@ -196,9 +200,11 @@ let inbox = null, inboxFilter = 'open';
 const doneSet = () => { try { return new Set(JSON.parse(ls('mfs_hq_done')||'[]')); } catch { return new Set(); } };
 document.querySelectorAll('#inboxFilter button').forEach(b=>b.onclick=()=>{ inboxFilter=b.dataset.f; document.querySelectorAll('#inboxFilter button').forEach(x=>x.classList.toggle('on',x===b)); renderInbox(); });
 async function loadInbox(){
+  if(!inbox && !demo()){ try { const c=JSON.parse(ls('mfs_hq_inbox')||'null'); if(c){ inbox=c; renderInbox(); } } catch {} }   // show the last copy instantly
   if(demo()) inbox = demoInbox();
   else if(!(window.chrome&&chrome.runtime&&chrome.runtime.id)){ try { const r = hqKey() ? await hqPost({hq:'get',slot:'inbox'}) : null; inbox = (r&&r.data) || {updated:null, items:[], note: hqKey()?'unavailable':'nokey'}; } catch { inbox = {updated:null, items:[], note:'unavailable'}; } }
   else { try { inbox = await getJSON('inbox.json?'+Date.now()); } catch { inbox = {updated:null, items:[], note:'unavailable'}; } }
+  if(!demo() && inbox && !inbox.note) ls('mfs_hq_inbox', JSON.stringify(inbox));
   renderInbox();
 }
 function renderInbox(){
@@ -207,7 +213,7 @@ function renderInbox(){
   const open = items.filter(i=>!done.has(i.id));
   const badge = $('#inboxBadge'); badge.textContent = open.length; badge.classList.toggle('show', open.length>0);
   $('#inboxSub').textContent = d.note==='nokey' ? 'Enter your HQ key (Site tab → Codes) to see Claude\'s inbox check on this phone.' : d.note==='unavailable' ? 'The inbox file could not be read. Claude\'s inbox check only shows on the Mac where it runs.' :
-    d.updated ? `Checked ${H.ago(Date.parse(d.updated))} by Claude · ${d.checked||'Instagram + Discord'} · Claude only reads, it never replies for you` : 'Claude has not checked your messages yet. The first check runs within the hour.';
+    d.updated ? `Checked ${H.ago(Date.parse(d.updated))} by Claude · ${d.checked||'Instagram + Discord'} · Claude only reads, it never replies for you` : 'No inbox check has finished yet. Claude needs your Mac awake with Chrome open to read Instagram and Discord.';
   const list = items.filter(i => inboxFilter==='all' || (inboxFilter==='open' ? !done.has(i.id) : done.has(i.id)));
   const icon = s => s==='discord' ? '💬' : s==='instagram' ? '📸' : '✉️';
   $('#inboxList').innerHTML = list.length ? list.map(i=>`<div class="msg ${esc(i.severity||'normal')}">

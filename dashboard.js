@@ -1,6 +1,8 @@
 
 (() => {
 'use strict';
+/* fonts load without blocking the first paint */
+try { const fc=document.getElementById('fontcss'); if(fc) fc.media='all'; } catch {}
 /* ====================== config / state ====================== */
 const CFG_KEY = 'mfs_hq_cfg_v1';
 const REFRESH_MS = 10000;
@@ -92,10 +94,13 @@ async function api(path, params={}){
   return r.json();
 }
 async function fetchAll(path, params={}, max=3000){
-  let offset=0, out=[];
-  for(;;){ const d = await api(path, {...params, limit:100, offset});
-    const items = d.items || []; out.push(...items); offset += items.length;
-    if(!items.length || offset >= (d.total||0) || out.length >= max) break; }
+  // first page tells us the total; the rest are fetched at the same time (on the phone they travel in one backend call)
+  const first = await api(path, {...params, limit:100, offset:0});
+  const out = [...(first.items||[])]; const total = Math.min(first.total||0, max);
+  if(!out.length || out.length >= total) return out;
+  const offs = []; for(let o=out.length; o<total; o+=100) offs.push(o);
+  const pages = await Promise.all(offs.map(o => api(path, {...params, limit:100, offset:o})));
+  pages.forEach(d => out.push(...(d.items||[])));
   return out;
 }
 
@@ -450,7 +455,9 @@ $('#chToday').addEventListener('mousemove', e=>{ const host=e.currentTarget, rc=
   tip(host, `By ${String(i).padStart(2,'0')}:00<br>Today <b>${tv==null?'—':money(tv)}</b><br><span style="color:#A29BD0">Yesterday ${money(m.hY[i])}</span>`, x, e.clientY-rc.top); });
 $('#chToday').addEventListener('mouseleave', e=>tip(e.currentTarget,''));
 // keep the "now" dot pulsing
-setInterval(()=>{ if(todayCache && document.visibilityState==='visible') drawToday(todayCache); }, 120);
+let todayOnScreen = true;
+try { new IntersectionObserver(es=>{ todayOnScreen = es[0].isIntersecting; }).observe(document.getElementById('cToday')); } catch {}
+setInterval(()=>{ if(todayCache && todayOnScreen && document.visibilityState==='visible' && !$('#app').hidden && !document.getElementById('pgStore').hidden) drawToday(todayCache); }, 120);
 let rz; window.addEventListener('resize', ()=>{ clearTimeout(rz); rz=setTimeout(()=>{ if(S.ready) render(); },150); });
 
 /* ====================== celebrations ====================== */
@@ -617,7 +624,9 @@ async function applySetup(code){
 $('#btnSetup').onclick=()=>applySetup($('#inSetup').value);
 $('#mPhone').onclick=()=>{ if(!cfg.token){ alert('Connect your store first.'); return; }
   const code=makeSetupCode(), link=APP_URL+'#setup='+code; $('#phoneCode').value=code; $('#phoneBox').hidden=false;
-  try { const q=qrcode(0,'L'); q.addData(link); q.make(); $('#qrBox').innerHTML=q.createSvgTag({cellSize:4,margin:2}); } catch(e){ $('#qrBox').textContent='QR could not be drawn, use the code below.'; } };
+  const draw=()=>{ try { const q=qrcode(0,'L'); q.addData(link); q.make(); $('#qrBox').innerHTML=q.createSvgTag({cellSize:4,margin:2}); } catch(e){ $('#qrBox').textContent='QR could not be drawn, use the code below.'; } };
+  if(window.qrcode) return draw();   // the QR library only loads when it's needed
+  const sc=document.createElement('script'); sc.src='qrcode.js?v=6'; sc.onload=draw; sc.onerror=draw; document.head.appendChild(sc); };
 $('#phoneCopy').onclick=()=>{ $('#phoneCode').select(); (navigator.clipboard? navigator.clipboard.writeText($('#phoneCode').value) : Promise.reject()).then(()=>{ $('#phoneCopy').textContent='Copied ✓'; }).catch(()=>document.execCommand('copy')); };
 // boot
 $('#inTarget').value = cfg.target ?? 250;
