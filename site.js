@@ -18,13 +18,13 @@ const ls = (k,v) => { try { if(v===undefined) return localStorage.getItem(k); lo
 /* ---------------- tabs ---------------- */
 let siteAt = 0;
 function show(pg){
+  if(pg==='inbox' || !['store','site','fc'].includes(pg)) pg='store';   // Inbox tab removed: customer messages live in Morning HQ
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on', b.dataset.pg===pg));
   ['store','site','inbox','fc'].forEach(p=>{ const el=document.getElementById('pg'+p[0].toUpperCase()+p.slice(1)); if(el) el.hidden = p!==pg; });
   document.body.classList.toggle('fcOn', pg==='fc');
   ls('mfs_hq_tab', pg); window.scrollTo({top:0});
   if(pg==='store') window.dispatchEvent(new Event('resize'));
   if(pg==='site' && Date.now()-siteAt > 20000){ siteAt=Date.now(); pollPack(); pollCounters(false).then(renderCodeEditor); pollSpins(); pollWheel(); pollHqStats(); }
-  if(pg==='inbox') loadInbox();
   if(pg==='fc' && !$('#fcFrame')){ const f=document.createElement('iframe'); f.id='fcFrame'; f.src='fc.html?embed=1&v=10'; f.title='FutCentral HQ'; f.scrolling='no';
     f.addEventListener('load', fitFc); $('#pgFc').appendChild(f); }
   if(pg==='fc') fitFc();
@@ -200,6 +200,7 @@ let inbox = null, inboxFilter = 'open';
 const doneSet = () => { try { return new Set(JSON.parse(ls('mfs_hq_done')||'[]')); } catch { return new Set(); } };
 document.querySelectorAll('#inboxFilter button').forEach(b=>b.onclick=()=>{ inboxFilter=b.dataset.f; document.querySelectorAll('#inboxFilter button').forEach(x=>x.classList.toggle('on',x===b)); renderInbox(); });
 async function loadInbox(){
+  if(!document.getElementById('inboxList')) return;   // Inbox tab removed (v11)
   if(!inbox && !demo()){ try { const c=JSON.parse(ls('mfs_hq_inbox')||'null'); if(c){ inbox=c; renderInbox(); } } catch {} }   // show the last copy instantly
   if(demo()) inbox = demoInbox();
   else if(!(window.chrome&&chrome.runtime&&chrome.runtime.id)){ try { const r = hqKey() ? await hqPost({hq:'get',slot:'inbox'}) : null; inbox = (r&&r.data) || {updated:null, items:[], note: hqKey()?'unavailable':'nokey'}; } catch { inbox = {updated:null, items:[], note:'unavailable'}; } }
@@ -208,6 +209,7 @@ async function loadInbox(){
   renderInbox();
 }
 function renderInbox(){
+  if(!document.getElementById('inboxList')) return;
   const d = inbox || {items:[]}, done = doneSet();
   const items = (d.items||[]).slice().sort((a,b)=>({urgent:0,high:1,normal:2}[a.severity]??3)-({urgent:0,high:1,normal:2}[b.severity]??3) || Date.parse(b.received||0)-Date.parse(a.received||0));
   const open = items.filter(i=>!done.has(i.id));
