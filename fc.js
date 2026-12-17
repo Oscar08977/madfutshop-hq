@@ -133,9 +133,11 @@ $('#addForm').addEventListener('submit',e=>{ e.preventDefault(); const text=$('#
   saveSched(s); $('#addText').value=''; $('#addTime').value=''; renderSched(); });
 
 /* MadFutShop sales today from the store connection saved on this device */
-async function pollSales(){ try { const cfg=JSON.parse(localStorage.getItem('mfs_hq_cfg_v1')||'null'); if(!cfg||!cfg.token) return;
-  const r=await fetch(`https://app.ecwid.com/api/v3/${encodeURIComponent(cfg.storeId)}/orders?createdFrom=${Math.floor(FCM.sod()/1000)}&limit=100`,{headers:{Authorization:'Bearer '+cfg.token}}); if(!r.ok) return;
-  const d=await r.json(); salesToday=(d.items||[]).filter(o=>o.paymentStatus==='PAID'||o.paymentStatus==='PARTIALLY_REFUNDED').reduce((a,o)=>a+(+o.total||0)-(+o.refundedAmount||0),0); } catch {} }
+async function pollSales(){ try { const cfg=JSON.parse(localStorage.getItem('mfs_hq_cfg_v1')||'null'); if(!cfg||!(cfg.token||cfg.proxy)) return;
+  const params={createdFrom:Math.floor(FCM.sod()/1000), limit:100}; let d;
+  if(cfg.proxy){ const r=await hq({hq:'ecwid', path:'orders', params}); if(!r.ok||r.status>=400) return; d=JSON.parse(r.body); }
+  else { const r=await fetch(`https://app.ecwid.com/api/v3/${encodeURIComponent(cfg.storeId)}/orders?createdFrom=${params.createdFrom}&limit=100`,{headers:{Authorization:'Bearer '+cfg.token}}); if(!r.ok) return; d=await r.json(); }
+  salesToday=(d.items||[]).filter(o=>o.paymentStatus==='PAID'||o.paymentStatus==='PARTIALLY_REFUNDED').reduce((a,o)=>a+(+o.total||0)-(+o.refundedAmount||0),0); } catch {} }
 
 /* phone: HQ key box */
 function showKeyBox(msg){ const eb=$('#errs'); eb.style.display='block';

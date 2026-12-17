@@ -60,7 +60,21 @@ function animate(el, to, format){
 function flashCard(id){ const el=document.getElementById(id); if(!el) return; el.classList.remove('updated'); void el.offsetWidth; el.classList.add('updated'); }
 
 /* ====================== Ecwid API ====================== */
+const BACKEND = 'https://script.google.com/macros/s/AKfycbwW25Fz5r9Ywy0gLT3bxVHr2nO24osyCNZ5t5a-grEmX9FQ9h-SwcohUlLLR1L6gX8a/exec';
+async function apiProxy(path, params){
+  let k=''; try{ k=localStorage.getItem('mfs_hq_key')||''; }catch{}
+  if(!k) throw new Error('Your HQ key is missing on this device. Use the setup code from your Mac again.');
+  let r; try { r = await fetch(BACKEND, {method:'POST', body: JSON.stringify({hq:'ecwid', k, path, params})}); }
+  catch(e){ throw new Error('Could not reach your backend (check your internet connection).'); }
+  const d = await r.json().catch(()=>null);
+  if(!d) throw new Error('Your backend sent an unreadable answer.');
+  if(!d.ok) throw new Error(d.err==='key' ? 'Your HQ key was not accepted.' : d.err==='no ECWID_TOKEN' ? 'Your backend has no store token (ECWID_TOKEN).' : 'Backend: '+d.err);
+  if(d.status===401||d.status===403) throw new Error(`Ecwid refused access (${d.status}) – this data needs an extra permission on your store token.`);
+  if(d.status>=400) throw new Error('Ecwid error '+d.status);
+  return JSON.parse(d.body);
+}
 async function api(path, params={}){
+  if(cfg.proxy) return apiProxy(path, Object.fromEntries(Object.entries(params).filter(([,v])=>v!==undefined&&v!==null)));
   const u = new URL(`https://app.ecwid.com/api/v3/${encodeURIComponent(cfg.storeId)}/${path}`);
   for(const [k,v] of Object.entries(params)) if(v!==undefined && v!==null) u.searchParams.set(k, v);
   let r;
@@ -560,7 +574,7 @@ function makeSetupCode(){ let k=''; try{ k=localStorage.getItem('mfs_hq_key')||'
   return 'HQ1.'+b.replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
 function readSetupCode(code){ code=String(code||'').trim().replace(/^.*#setup=/,''); if(!code) throw new Error('Paste the setup code first.'); if(!code.startsWith('HQ1.')) throw new Error('That is not a setup code. It should start with HQ1.');
   let b=code.slice(4).replace(/-/g,'+').replace(/_/g,'/'); while(b.length%4) b+='=';
-  let d; try { d=JSON.parse(decodeURIComponent(escape(atob(b)))); } catch(e){ throw new Error('The setup code is incomplete or got changed while copying. Copy it again from your Mac (it is about '+(code.length>40?'':'')+'150+ characters long).'); } if(!d.t) throw new Error('This setup code has no store token. Connect the store on your Mac first.'); return d; }
+  let d; try { d=JSON.parse(decodeURIComponent(escape(atob(b)))); } catch(e){ throw new Error('The setup code is incomplete or got changed while copying. Copy it again from your Mac (it is about '+(code.length>40?'':'')+'150+ characters long).'); } if(!d.t && !d.k) throw new Error('This setup code is empty. Connect the store on your Mac first.'); return d; }
 async function applySetup(code){
   const err=$('#setupErr'), msg=$('#setupMsg'), btn=$('#btnSetup'); err.style.display='none';
   const say=(t,bad)=>{ if(msg){ msg.style.color=bad?'#ffb4c2':'var(--muted)'; msg.textContent=t; msg.scrollIntoView({block:'center',behavior:'smooth'}); } };
@@ -570,7 +584,8 @@ async function applySetup(code){
     if(d.k){ try{ localStorage.setItem('mfs_hq_key', d.k); }catch{} }
     try{ history.replaceState(null,'',location.pathname); }catch{}
     say('Code OK. Connecting to your store…');
-    cfg = {...cfg, storeId:$('#inStore').value.trim(), token:d.t, target:+$('#inTarget').value||0};
+    const ext = !!(window.chrome && chrome.runtime && chrome.runtime.id);
+    cfg = {...cfg, storeId:$('#inStore').value.trim(), token: ext ? d.t : '', proxy: !ext, target:+$('#inTarget').value||0};
     try { await api('orders', {limit:1}); }
     catch(e){ throw new Error('Your store refused the connection: '+e.message); }
     store.save(cfg); say('✓ Connected! Opening your dashboard…'); setTimeout(()=>showApp(false), 400);
@@ -586,5 +601,5 @@ $('#phoneCopy').onclick=()=>{ $('#phoneCode').select(); (navigator.clipboard? na
 $('#inTarget').value = cfg.target ?? 250;
 if(/#setup=HQ1\./.test(location.hash)) applySetup(location.hash);
 else if(/[?&#]demo\b/.test(location.href)) showApp(true);
-else if(cfg.token){ $('#inToken').value = cfg.token; showApp(false); }
+else if(cfg.token || cfg.proxy){ if(cfg.token) $('#inToken').value = cfg.token; showApp(false); }
 })();
