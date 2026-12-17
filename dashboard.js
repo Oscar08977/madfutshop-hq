@@ -64,7 +64,7 @@ async function api(path, params={}){
   const u = new URL(`https://app.ecwid.com/api/v3/${encodeURIComponent(cfg.storeId)}/${path}`);
   for(const [k,v] of Object.entries(params)) if(v!==undefined && v!==null) u.searchParams.set(k, v);
   let r;
-  try { r = await fetch(u.toString(), {cache:'no-store', headers:{'Authorization':'Bearer '+cfg.token}}); }
+  try { r = await fetch(u.toString(), {headers:{'Authorization':'Bearer '+cfg.token}}); }
   catch(e){ throw new Error('Could not reach Ecwid (network or browser blocked the request).'); }
   if(!r.ok){ let t=''; try{ t=(await r.text()).slice(0,160);}catch{}
     if(r.status===401 || r.status===403) throw new Error(`Ecwid refused access (${r.status}) – check the token and that it has the right read scope. ${t}`);

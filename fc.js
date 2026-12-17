@@ -23,7 +23,7 @@ function count(el,to,fmt=nf){ if(!el) return; const from=anim.get(el); anim.set(
   const card=el.closest('.card'); if(card&&to>from){ card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash'); } }
 
 /* ---------------- data ---------------- */
-async function loadHist(){ try { hist = await (await fetch('fc-history.json?'+Date.now(),{cache:'no-store'})).json(); } catch { hist=null; } }
+async function loadHist(){ try { hist = await (await fetch('fc-history.json?'+Date.now())).json(); } catch { hist=null; } }
 async function tick(force){
   if(busy) return; busy=true;
   try {
@@ -134,7 +134,7 @@ $('#addForm').addEventListener('submit',e=>{ e.preventDefault(); const text=$('#
 
 /* MadFutShop sales today from the store connection saved on this device */
 async function pollSales(){ try { const cfg=JSON.parse(localStorage.getItem('mfs_hq_cfg_v1')||'null'); if(!cfg||!cfg.token) return;
-  const r=await fetch(`https://app.ecwid.com/api/v3/${encodeURIComponent(cfg.storeId)}/orders?createdFrom=${Math.floor(FCM.sod()/1000)}&limit=100`,{headers:{Authorization:'Bearer '+cfg.token},cache:'no-store'}); if(!r.ok) return;
+  const r=await fetch(`https://app.ecwid.com/api/v3/${encodeURIComponent(cfg.storeId)}/orders?createdFrom=${Math.floor(FCM.sod()/1000)}&limit=100`,{headers:{Authorization:'Bearer '+cfg.token}}); if(!r.ok) return;
   const d=await r.json(); salesToday=(d.items||[]).filter(o=>o.paymentStatus==='PAID'||o.paymentStatus==='PARTIALLY_REFUNDED').reduce((a,o)=>a+(+o.total||0)-(+o.refundedAmount||0),0); } catch {} }
 
 /* phone: HQ key box */

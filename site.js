@@ -38,7 +38,7 @@ document.addEventListener('click', e => { if(e.target.closest('.pv, .mk-f, #btnE
 document.addEventListener('visibilitychange', () => { if(document.hidden){ document.body.classList.remove('reveal'); } });
 
 /* ---------------- helpers ---------------- */
-async function getJSON(u){ const r=await fetch(u,{cache:'no-store'}); if(!r.ok) throw new Error(r.status); return r.json(); }
+async function getJSON(u){ const r=await fetch(u+(u.includes('?')?'&':'?')+'_='+Date.now()); if(!r.ok) throw new Error(r.status); return r.json(); }
 async function cnt(key){ try { const d=await getJSON(CNT+encodeURIComponent(key)); return +d.value||0; } catch { return null; } }
 const tile = (l,v,s='') => `<div class="tile"><div class="l">${l}</div><div class="v">${v}</div>${s?`<div class="s">${s}</div>`:''}</div>`;
 const rows = (list, fmt) => list.length ? list.map((r,i)=>`<div class="row"><span class="rk">${i+1}</span><div class="rn"><div>${esc(r[0])}</div></div><div class="rv">${fmt(r)}</div></div>`).join('') : '<div class="empty">Nothing yet</div>';
@@ -84,7 +84,7 @@ function renderPack(){
 let codes = null, codesAt = 0, cntAt = 0;
 async function loadCodes(){
   if(demo()) return [{name:'30× FC Pro Live Pack',code:'ROEYPB',backups:['BCCWQU','MMMFWF']},{name:'x3 Random Special Pack',code:'GHSWAZ',backups:['EMKNTC']},{name:'100 FC Pro Live',code:'OKYFIF',backups:[]}];
-  const h = await (await fetch('https://madfutshop.com/MadFutCodes',{cache:'no-store'})).text();
+  const h = await (await fetch('https://madfutshop.com/MadFutCodes?_='+Date.now())).text();
   const out=[], seen=new Set();
   for(const m of h.matchAll(/name:'((?:[^'\\]|\\.)*)',code:'([^']*)'(?:,backups:\[([^\]]*)\])?/g)){
     const code=m[2]; if(seen.has(code)) continue; seen.add(code);

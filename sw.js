@@ -1,5 +1,5 @@
 /* HQ app shell: always try the network first so numbers are fresh; fall back to the saved copy when offline */
-const C = 'hq-v1';
+const C = 'hq-v2';
 self.addEventListener('install', e => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {
