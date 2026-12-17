@@ -168,7 +168,7 @@ async function loadTraffic(){
     for(const pt of d.dataset) for(const dp of (pt.data||pt.datapoints||[])) if(/visitor/.test(id(dp)) && !/new|return/.test(id(dp))){ s+=val(dp); f=true; }
     if(f) visitors=s; }
   if(visitors==null && agg.length) visitors = val(agg[0]);
-  return visitors==null ? null : {visitors, ids: agg.map(id).join(',')};
+  return visitors==null ? null : {visitors, ids: agg.map(id).join(','), at: Date.now(), day: sod()};
 }
 function launchTs(){ const t = Date.parse((cfg.launch||'2026-12-13')+'T00:00:00'); return isNaN(t) ? sod(Date.now()-30*DAY) : t; }
 
@@ -202,7 +202,7 @@ function saveCache(){
 function loadCache(){
   try { const c = JSON.parse(localStorage.getItem(CACHE_KEY)||'null'); if(!c || c.storeId!==cfg.storeId || Date.now()-c.at > 3*DAY) return false;
     c.orders.forEach(o=>S.orders.set(o.id,o)); S.carts=c.carts||[]; S.customersTotal=c.customersTotal; S.newCustToday=c.newCustToday; S.coupons=c.coupons||[];
-    S.products=c.products; S.traffic=c.traffic; if(c.currency){ S.currency=c.currency; fmtCache={}; } S.lastPollSec=c.lastPollSec||0; S.lastOk=c.at; return true; } catch { return false; }
+    S.products=c.products; S.traffic=(c.traffic && c.traffic.day===sod()) ? c.traffic : null; if(c.currency){ S.currency=c.currency; fmtCache={}; } S.lastPollSec=c.lastPollSec||0; S.lastOk=c.at; return true; } catch { return false; }
 }
 async function cycle(initial=false){
   if(S.busy) return; S.busy = true; setLive();
@@ -306,10 +306,14 @@ function render(){
   if(lastOrd!==null && m.ordToday!==lastOrd) flashCard('cOrders'); lastOrd = m.ordToday;
   animate($('#kAov'), m.aovToday, v=>money(v));
   $('#kAovSub').innerHTML = `30-day average: <b>${money(m.aov30)}</b>`;
-  if(S.traffic && S.traffic.visitors!=null){
+  /* only today's count: a number saved on an earlier day (or one that stopped refreshing) is never shown as today's */
+  if(S.traffic && S.traffic.visitors!=null && (S.demo || S.traffic.day===sod())){
     animate($('#kVisitors'), S.traffic.visitors, v=>nfmt(v));
     const conv = S.traffic.visitors ? m.ordToday/S.traffic.visitors*100 : 0;
-    $('#kVisitorsSub').innerHTML = S.traffic.visitors ? `Conversion: <b>${conv.toFixed(1)}%</b>` : `Ecwid's visitor stats can lag by a few hours`;
+    const age = S.traffic.at ? Math.round((Date.now()-S.traffic.at)/60000) : 0;
+    const stale = !S.demo && (age >= 3 || S.errors.stats);
+    $('#kVisitorsSub').innerHTML = (S.traffic.visitors ? `Conversion: <b>${conv.toFixed(1)}%</b>` : `Ecwid's visitor stats can lag by a few hours`)
+      + (stale ? ` · <span style="color:var(--gold)">updated ${age<1?'just now':age<60?age+'m ago':Math.floor(age/60)+'h ago'}${S.errors.stats?', refresh failed':''}</span>` : '');
   } else { $('#kVisitors').textContent='—'; $('#kVisitorsSub').textContent = S.perm.stats ? 'Needs a permission (see Settings)' : 'No traffic data yet'; }
   const cartV = S.carts.reduce((a,c)=>a+(+c.total||0),0);
   animate($('#kCarts'), S.carts.length, v=>nfmt(v));

@@ -351,8 +351,9 @@ body.fcOn footer,body.fcOn #errors,body.fcOn #pgStore,body.fcOn #pgSite,body.fcO
 #app[hidden] ~ #tabs{display:none!important}
 @media (max-width:700px){
   #app{padding-top:max(16px,calc(env(safe-area-inset-top) + 6px))}
-  body > #tabs{position:fixed;left:10px;right:10px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:80;transform:translateZ(0);-webkit-transform:translateZ(0);background:rgba(20,14,44,.96)}
-  #app{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
+  /* v13: tab bar docked flat to the bottom edge (not floating) */
+  body > #tabs{position:fixed;left:0;right:0;bottom:0;z-index:80;transform:translateZ(0);-webkit-transform:translateZ(0);background:rgba(20,14,44,.98);border-radius:18px 18px 0 0;border-left:0;border-right:0;border-bottom:0;padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+  #app{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
   #revealPill{top:calc(10px + env(safe-area-inset-top))}
   #toasts{top:calc(12px + env(safe-area-inset-top));right:12px;left:12px}
   /* the big blurred blobs and frosted cards are the heaviest thing to draw on a phone */
@@ -586,8 +587,8 @@ body.fcOn footer,body.fcOn #errors,body.fcOn #pgStore,body.fcOn #pgSite,body.fcO
   </div>
 </div>
 
-<script src="dashboard.js?v=12"></script>
-<script src="site.js?v=12"></script>
-<script src="pwa.js?v=12"></script>
+<script src="dashboard.js?v=13"></script>
+<script src="site.js?v=13"></script>
+<script src="pwa.js?v=13"></script>
 </body>
 </html>

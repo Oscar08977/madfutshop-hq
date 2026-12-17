@@ -1,7 +1,7 @@
-/* HQ app shell v12: opens instantly from the saved copy, then quietly updates it in the background.
+/* HQ app shell v13: opens instantly from the saved copy, then quietly updates it in the background.
    The page itself still tries the network first (max 2.5 s) so new versions arrive straight away. */
-const C = 'hq-v12';
-const SHELL = ['dashboard.html','dashboard.js?v=12','site.js?v=12','pwa.js?v=12','fc.html','fc-core.js?v=10','fc-model.js?v=10','fc.js?v=10','manifest.webmanifest','icon-180.png','icon-192.png'];
+const C = 'hq-v13';
+const SHELL = ['dashboard.html','dashboard.js?v=13','site.js?v=13','pwa.js?v=13','fc.html','fc-core.js?v=10','fc-model.js?v=10','fc.js?v=10','manifest.webmanifest','icon-180.png','icon-192.png'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(SHELL)).catch(()=>{})); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
